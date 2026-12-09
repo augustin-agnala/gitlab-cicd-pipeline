@@ -1,0 +1,7 @@
+# Copier en terraform.tfvars pour un essai hors CI (fichier ignoré par git).
+target_host      = "10.56.0.20"
+ssh_user         = "deploy"
+image            = "registry.lab.example:5050/demo/notes-api:<tag>"
+registry_address = "registry.lab.example:5050"
+registry_user    = "<a-remplir>"
+registry_pass    = "<a-remplir>"

@@ -1,0 +1,37 @@
+# -*- mode: ruby -*-
+# VM cible du déploiement : Debian 12, préparée par le playbook Ansible du dépôt.
+#
+#   ./scripts/gen-deploy-key.sh   # paire de clés du compte deploy (ignorée par git)
+#   vagrant up
+#
+# Adresse fictive sur un réseau privé hôte. Hors de sa plage host-only par défaut, VirtualBox
+# demande d'autoriser la plage dans /etc/vbox/networks.conf (ligne "* 10.0.0.0/8").
+
+DEPLOY_IP = ENV.fetch("DEPLOY_IP", "10.56.0.20")
+PUBKEY_FILE = File.join(__dir__, ".keys", "deploy.pub")
+
+Vagrant.configure("2") do |config|
+  config.vm.define "deploy-target" do |vm|
+    vm.vm.box = "debian/bookworm64"
+    vm.vm.hostname = "deploy-target"
+    vm.vm.network "private_network", ip: DEPLOY_IP
+
+    vm.vm.provider "virtualbox" do |vb|
+      vb.name = "deploy-target"
+      vb.cpus = 1
+      vb.memory = 2048
+    end
+
+    # Le playbook vit dans infra/ansible : on le monte dans la VM
+    vm.vm.synced_folder "../infra/ansible", "/opt/ansible", type: "rsync"
+
+    vm.vm.provision "ansible_local" do |ansible|
+      ansible.provisioning_path = "/opt/ansible"
+      ansible.playbook = "playbook.yml"
+      ansible.limit = "all"
+      ansible.extra_vars = {
+        deploy_authorized_key: File.exist?(PUBKEY_FILE) ? File.read(PUBKEY_FILE).strip : ""
+      }
+    end
+  end
+end

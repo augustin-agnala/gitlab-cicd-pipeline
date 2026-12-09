@@ -1,0 +1,37 @@
+// Environnement de labo : Docker Compose (GitLab, runner, SonarQube) + VM Vagrant cible
+digraph environnement_local {
+  graph [rankdir=TB, bgcolor="white", fontname="Inter", fontsize=13, nodesep=0.6, ranksep=0.55, splines=spline, pad=0.3, newrank=true];
+  node  [shape=box, style="rounded,filled", fontname="Inter", fontsize=12, color="#334155", fillcolor="#F1F5F9", penwidth=1.1, margin="0.18,0.10"];
+  edge  [color="#475569", penwidth=1.2, arrowsize=0.7, fontname="Inter", fontsize=11, fontcolor="#334155"];
+
+  dev [label="Poste de développement\ngit, navigateur"];
+
+  subgraph cluster_host {
+    label="Hôte de labo (Docker + VirtualBox)"; labeljust=r; color="#94A3B8"; penwidth=0.8; fontname="Inter"; fontsize=12; style="rounded";
+
+    subgraph cluster_compose {
+      label="local/docker-compose.yml"; labeljust=r; color="#94A3B8"; penwidth=0.8; style="rounded,dashed";
+      gitlab [label="GitLab CE\ndépôt, pipelines, état Terraform\nregistre d'images :5050", fillcolor="#DCFCE7"];
+      runner [label="GitLab Runner\nexécuteur Docker, privilégié", fillcolor="#DCFCE7"];
+      sonar  [label="SonarQube :9000", fillcolor="#DCFCE7"];
+      pg     [label="PostgreSQL\n(base de SonarQube)", fillcolor="#FEF3C7"];
+    }
+
+    jobs [label="Conteneurs de jobs\npython, docker:dind, trivy, terraform"];
+
+    subgraph cluster_vm {
+      label="local/Vagrantfile"; labeljust=l; color="#94A3B8"; penwidth=0.8; style="rounded,dashed";
+      vm [label="deploy-target : Debian 12, 10.56.0.20\nDocker CE, compte deploy (préparée par Ansible)\ntire l'image depuis le registre GitLab", fillcolor="#E0F2FE"];
+    }
+  }
+
+  { rank=same; gitlab; sonar; }
+  { rank=same; runner; pg; }
+
+  dev -> gitlab [label=" git push"];
+  gitlab -> runner [label=" jobs"];
+  sonar -> pg [arrowhead=none];
+  runner -> jobs [label=" lance"];
+  jobs -> sonar [label=" analyse"];
+  jobs -> vm [label=" Terraform : provider Docker via SSH"];
+}

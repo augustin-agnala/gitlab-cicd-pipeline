@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+report.xml
+trivy-*.json
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+crash.log
+infra/ansible/inventory.ini
+# Environnement local
+local/.env
+local/data/
+.vagrant/
+# Secrets
+*.pem
+id_*
+.env
+local/.keys/
+local/runner/config.toml

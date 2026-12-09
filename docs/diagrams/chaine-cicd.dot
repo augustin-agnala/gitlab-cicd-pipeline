@@ -1,0 +1,38 @@
+// Chaîne CI/CD de notes-api : étapes GitLab, artefacts et cible de déploiement
+digraph chaine_cicd {
+  graph [rankdir=TB, bgcolor="white", fontname="Inter", fontsize=13, nodesep=0.45, ranksep=0.6, splines=spline, pad=0.3, newrank=true];
+  node  [shape=box, style="rounded,filled", fontname="Inter", fontsize=12, color="#334155", fillcolor="#F1F5F9", penwidth=1.1, margin="0.16,0.10"];
+  edge  [color="#475569", penwidth=1.2, arrowsize=0.7, fontname="Inter", fontsize=11, fontcolor="#334155"];
+
+  push [label="git push\nou merge request"];
+
+  subgraph cluster_ci {
+    label="Intégration continue : toutes les branches et merge requests"; labeljust=l; color="#94A3B8"; penwidth=0.8; fontname="Inter"; fontsize=12; style="rounded";
+    lint  [label="lint\nruff, hadolint,\nterraform validate"];
+    test  [label="test\npytest, couverture\nJUnit + Cobertura"];
+    sonar [label="quality\nSonarQube\nporte qualité", fillcolor="#DCFCE7"];
+    build [label="build\nimage Docker\ntag = commit"];
+    scan  [label="scan\nTrivy sur l'image\nbloque si CRITICAL", fillcolor="#DCFCE7"];
+  }
+
+  subgraph cluster_cd {
+    label="Livraison : branche main"; labeljust=l; labelloc=b; color="#94A3B8"; penwidth=0.8; fontname="Inter"; fontsize=12; style="rounded";
+    release [label="release\nimage taguée latest"];
+    deploy  [label="deploy-staging\nterraform plan + apply", fillcolor="#E0F2FE"];
+  }
+
+  registry [label="Registre GitLab\nnotes-api:<commit>", fillcolor="#FEF3C7"];
+  state    [label="État Terraform\nstocké dans GitLab", fillcolor="#FEF3C7"];
+  vm       [label="VM Debian 12 (Vagrant)\nconteneur notes-api\nport 80", fillcolor="#E0F2FE"];
+
+  { rank=same; push; lint; test; sonar; build; scan; }
+  { rank=same; registry; release; deploy; state; }
+
+  push -> lint -> test -> sonar -> build -> scan;
+  scan -> release;
+  release -> deploy;
+  build -> registry [label=" push", style=dashed];
+  deploy -> state [style=dashed, arrowhead=none];
+  deploy -> vm [label=" Docker via SSH"];
+  registry -> vm [label=" pull", style=dashed];
+}

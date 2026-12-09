@@ -1,0 +1,91 @@
+---
+# Préparation de la VM cible : Docker CE, compte de déploiement, durcissement SSH léger.
+# Lancé par Vagrant (provisioner ansible_local) à la création de la VM, ou à la main :
+#   ansible-playbook -i inventory.ini playbook.yml   (inventaire généré par Terraform)
+- name: Préparer la VM de déploiement
+  hosts: all
+  become: true
+  vars:
+    deploy_user: deploy
+    # Clé publique du compte de déploiement (la clé privée est la variable CI DEPLOY_SSH_KEY)
+    deploy_authorized_key: "{{ lookup('ansible.builtin.env', 'DEPLOY_PUBKEY') }}"
+    docker_apt_arch: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'amd64' }}"
+
+  tasks:
+    - name: Paquets de base
+      ansible.builtin.apt:
+        name: [ca-certificates, curl, gnupg]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Répertoire des clés APT
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Clé du dépôt Docker
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/debian/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
+
+    - name: Dépôt Docker
+      ansible.builtin.apt_repository:
+        repo: >-
+          deb [arch={{ docker_apt_arch }} signed-by=/etc/apt/keyrings/docker.asc]
+          https://download.docker.com/linux/debian {{ ansible_distribution_release }} stable
+        filename: docker
+        state: present
+
+    - name: Docker CE
+      ansible.builtin.apt:
+        name: [docker-ce, docker-ce-cli, containerd.io]
+        state: present
+
+    - name: Service Docker actif
+      ansible.builtin.systemd:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Compte de déploiement dans le groupe docker
+      ansible.builtin.user:
+        name: "{{ deploy_user }}"
+        groups: docker
+        append: true
+        shell: /bin/bash
+
+    - name: Répertoire SSH du compte de déploiement
+      ansible.builtin.file:
+        path: "/home/{{ deploy_user }}/.ssh"
+        state: directory
+        owner: "{{ deploy_user }}"
+        group: "{{ deploy_user }}"
+        mode: "0700"
+
+    - name: Clé SSH autorisée pour le déploiement (une seule clé, gérée ici)
+      ansible.builtin.copy:
+        dest: "/home/{{ deploy_user }}/.ssh/authorized_keys"
+        content: "{{ deploy_authorized_key }}\n"
+        owner: "{{ deploy_user }}"
+        group: "{{ deploy_user }}"
+        mode: "0600"
+      when: deploy_authorized_key | length > 0
+
+    - name: SSH sans mot de passe
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/10-hardening.conf
+        content: |
+          PasswordAuthentication no
+          KbdInteractiveAuthentication no
+          PermitRootLogin no
+        mode: "0644"
+      notify: Recharger sshd
+
+  handlers:
+    - name: Recharger sshd
+      ansible.builtin.systemd:
+        name: ssh
+        state: reloaded

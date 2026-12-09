@@ -1,0 +1,18 @@
+# Exemple de configuration produite par scripts/register-runner.sh.
+# Le fichier réel (runner/config.toml) contient le jeton du runner : il est ignoré par git.
+concurrent = 2
+check_interval = 0
+
+[[runners]]
+  name = "lab-docker"
+  url = "http://gitlab.lab.example:8929"
+  token = "<a-remplir>"
+  executor = "docker"
+  [runners.docker]
+    image = "alpine:3.20"
+    # Docker-in-Docker (job build-image) : mode privilégié et certificats TLS partagés
+    privileged = true
+    volumes = ["/certs/client", "/cache"]
+    extra_hosts = ["gitlab.lab.example:host-gateway", "sonarqube.lab.example:host-gateway"]
+    pull_policy = ["if-not-present"]
+    shm_size = 0

@@ -1,0 +1,78 @@
+# Plateforme locale : GitLab CE (avec registre), runner Docker, SonarQube + PostgreSQL.
+# Prévoir environ 8 Go de RAM libres. Les noms *.lab.example sont à déclarer dans /etc/hosts.
+#   cp .env.example .env && docker compose up -d
+
+services:
+  gitlab:
+    image: gitlab/gitlab-ce:${GITLAB_VERSION:-17.5.1-ce.0}
+    hostname: gitlab.lab.example
+    restart: unless-stopped
+    environment:
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url 'http://gitlab.lab.example:8929'
+        gitlab_rails['gitlab_shell_ssh_port'] = 2224
+        registry_external_url 'http://gitlab.lab.example:5050'
+        gitlab_rails['terraform_state_enabled'] = true
+        # Instance de labo : on coupe ce qui ne sert pas pour tenir en mémoire
+        prometheus_monitoring['enable'] = false
+        gitlab_rails['gitlab_email_enabled'] = false
+        gitlab_rails['incoming_email_enabled'] = false
+        puma['worker_processes'] = 2
+        sidekiq['concurrency'] = 10
+        postgresql['shared_buffers'] = "256MB"
+    ports:
+      - "8929:8929"
+      - "5050:5050"
+      - "2224:22"
+    volumes:
+      - gitlab-config:/etc/gitlab
+      - gitlab-logs:/var/log/gitlab
+      - gitlab-data:/var/opt/gitlab
+    shm_size: 256m
+    mem_limit: 4g
+
+  gitlab-runner:
+    image: gitlab/gitlab-runner:${RUNNER_VERSION:-alpine-v17.5.1}
+    restart: unless-stopped
+    depends_on: [gitlab]
+    volumes:
+      - ./runner:/etc/gitlab-runner
+      - /var/run/docker.sock:/var/run/docker.sock
+    extra_hosts:
+      - "gitlab.lab.example:host-gateway"
+      - "sonarqube.lab.example:host-gateway"
+
+  sonarqube:
+    image: sonarqube:${SONARQUBE_VERSION:-10.7.0-community}
+    restart: unless-stopped
+    depends_on: [sonar-db]
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonar
+      SONAR_JDBC_USERNAME: sonar
+      SONAR_JDBC_PASSWORD: ${SONAR_DB_PASSWORD:?à définir dans .env}
+    ports:
+      - "9000:9000"
+    volumes:
+      - sonarqube-data:/opt/sonarqube/data
+      - sonarqube-extensions:/opt/sonarqube/extensions
+      - sonarqube-logs:/opt/sonarqube/logs
+    mem_limit: 3g
+
+  sonar-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sonar
+      POSTGRES_PASSWORD: ${SONAR_DB_PASSWORD:?à définir dans .env}
+      POSTGRES_DB: sonar
+    volumes:
+      - sonar-db:/var/lib/postgresql/data
+
+volumes:
+  gitlab-config:
+  gitlab-logs:
+  gitlab-data:
+  sonarqube-data:
+  sonarqube-extensions:
+  sonarqube-logs:
+  sonar-db:
